@@ -14,7 +14,8 @@ const testSelections = new Map();
 
 function cleanJid(jid) {
   if (!jid) return null;
-  return jid.split(":")[0].split("@")[0] + "@s.whatsapp.net";
+  const [user, server] = jid.split("@");
+  return `${user.split(":")[0]}@${server || "s.whatsapp.net"}`;
 }
 function number(jid) { return jid.split("@")[0]; }
 function mention(jid) { return "@" + number(jid); }
