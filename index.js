@@ -37,11 +37,7 @@ function getRealJid(msg) {
     msg.key.participant,
     msg.key.remoteJid
   ];
-
-  const realJid = candidates.find(
-    jid => jid && jid.endsWith("@s.whatsapp.net")
-  );
-
+  const realJid = candidates.find(jid => jid && jid.endsWith("@s.whatsapp.net"));
   return cleanJid(realJid);
 }
 
@@ -66,12 +62,7 @@ function alivePlayers(game) {
 }
 
 function isWolf(player) {
-  return [
-    "wolf_killer",
-    "wolf_silencer",
-    "wolf_drunk",
-    "wolf_normal"
-  ].includes(player.role);
+  return ["wolf_killer", "wolf_silencer", "wolf_drunk", "wolf_normal"].includes(player.role);
 }
 
 function roleName(role) {
@@ -93,7 +84,7 @@ function roleName(role) {
 }
 
 function roleImage(role) {
-  if (role === "wolf_normal") return "wolf_killer.jpg";
+  if (role === "wolf_normal") return "wolf_normal_1.jpg";
   return `${role}.jpg`;
 }
 
@@ -119,20 +110,9 @@ function buildRoles(playerCount) {
   if (playerCount >= 18) wolfCount = 5;
 
   const roles = ["wolf_killer", "wolf_silencer", "wolf_drunk"];
-
   while (roles.length < wolfCount) roles.push("wolf_normal");
 
-  roles.push(
-    "seer",
-    "guard",
-    "witch",
-    "hunter",
-    "cupid",
-    "mayor",
-    "elder",
-    "knight"
-  );
-
+  roles.push("seer", "guard", "witch", "hunter", "cupid", "mayor", "elder", "knight");
   while (roles.length < playerCount) roles.push("villager");
 
   return shuffle(roles);
@@ -140,9 +120,7 @@ function buildRoles(playerCount) {
 
 function playerList(game, onlyAlive = false) {
   const list = onlyAlive ? alivePlayers(game) : game.players;
-  return list
-    .map((p, i) => `${i + 1}. ${mention(p.jid)}${p.alive ? "" : " 💀"}`)
-    .join("\n");
+  return list.map((p, i) => `${i + 1}. ${mention(p.jid)}${p.alive ? "" : " 💀"}`).join("\n");
 }
 
 async function send(jid, text, mentions = []) {
@@ -150,9 +128,25 @@ async function send(jid, text, mentions = []) {
 }
 
 async function sendImage(jid, fileName, caption = "", mentions = []) {
-  const filePath = path.join(__dirname, "assets", fileName);
+  const aliases = {
+    "night.jpg": "village_night.jpg.jpg",
+    "day.jpg": "village_morning.jpg.jpg",
+    "vote.jpg": "voting.jpg.jpg",
+    "death.jpg": "bedroom_night.jpg.jpg",
+    "wolves_win.jpg": "werewolves_wwin.jpg.jpg",
+    "cupid.jpg": "cupid.jbg.jpg"
+  };
+
+  let realFileName = aliases[fileName] || fileName;
+  let filePath = path.join(__dirname, "assets", realFileName);
+
+  if (!fs.existsSync(filePath) && realFileName.endsWith(".jpg")) {
+    realFileName = `${realFileName}.jpg`;
+    filePath = path.join(__dirname, "assets", realFileName);
+  }
 
   if (!fs.existsSync(filePath)) {
+    console.log("Image not found:", realFileName);
     return send(jid, caption, mentions);
   }
 
@@ -175,10 +169,7 @@ function playerChoices(game, excludeJid = null) {
 
 function clearPendingForPlayer(game, playerJid) {
   for (const [messageId, selection] of pendingSelections.entries()) {
-    if (
-      selection.gameGroupJid === game.groupJid &&
-      selection.playerJid === playerJid
-    ) {
+    if (selection.gameGroupJid === game.groupJid && selection.playerJid === playerJid) {
       pendingSelections.delete(messageId);
     }
   }
@@ -237,34 +228,23 @@ async function sendChoice(player, game, action, title, description, choices, pag
 }
 
 async function getMissingWolves(game) {
-  if (!game.wolfGroupJid) {
-    return game.players.filter(p => isWolf(p));
-  }
+  if (!game.wolfGroupJid) return game.players.filter(p => isWolf(p));
 
   const meta = await sock.groupMetadata(game.wolfGroupJid);
-
-  const participantJids = meta.participants.flatMap(p => [
-    cleanJid(p.phoneNumber),
-    cleanJid(p.id)
-  ]).filter(Boolean);
+  const participantJids = meta.participants
+    .flatMap(p => [cleanJid(p.phoneNumber), cleanJid(p.id)])
+    .filter(Boolean);
 
   return game.players.filter(
-    p =>
-      isWolf(p) &&
-      !participantJids.includes(p.jid) &&
-      !participantJids.includes(p.lidJid)
+    p => isWolf(p) && !participantJids.includes(p.jid) && !participantJids.includes(p.lidJid)
   );
 }
 
 async function setWolfGroupPhoto(groupJid) {
   try {
-    const wolfPhoto = path.join(__dirname, "assets", "wolf_group.jpg");
-
+    const wolfPhoto = path.join(__dirname, "assets", "wolf_normal_1.jpg.jpg");
     if (fs.existsSync(wolfPhoto)) {
-      await sock.updateProfilePicture(
-        groupJid,
-        fs.readFileSync(wolfPhoto)
-      );
+      await sock.updateProfilePicture(groupJid, fs.readFileSync(wolfPhoto));
     }
   } catch (error) {
     console.log("Wolf group photo error:", error.message);
@@ -277,37 +257,27 @@ async function ensureWolfGroup(game) {
   if (!game.wolfGroupJid) {
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
-        const group = await sock.groupCreate(
-          "🐺 شات الذياب",
-          wolves.map(p => p.jid)
-        );
-
+        const group = await sock.groupCreate("🐺 شات الذياب", wolves.map(p => p.jid));
         game.wolfGroupJid = group.id;
         await setWolfGroupPhoto(group.id);
         break;
       } catch (error) {
         console.log(`Wolf group create attempt ${attempt} error:`, error.message);
-
-        if (attempt < 3) {
-          await new Promise(resolve => setTimeout(resolve, 2000));
-        }
+        if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 2000));
       }
     }
   }
 
   if (!game.wolfGroupJid) {
     game.phase = "waiting_wolves";
-
     await send(
       game.groupJid,
       "❌ ما قدرتش نصاوب گروب الذياب.\nاللعبة ما غاديش تبدا حتى يتصاوب.\n\nمول الطابلة يعاود يجرب بـ:\n.wolf retrywolves"
     );
-
     return false;
   }
 
   let missingWolves = [];
-
   try {
     missingWolves = await getMissingWolves(game);
   } catch (error) {
@@ -321,7 +291,6 @@ async function ensureWolfGroup(game) {
         missingWolves.map(p => p.jid),
         "add"
       );
-
       await new Promise(resolve => setTimeout(resolve, 2000));
       missingWolves = await getMissingWolves(game);
     } catch (error) {
@@ -350,16 +319,12 @@ async function ensureWolfGroup(game) {
       game.groupJid,
       "⏳ تصاوب گروب الذياب، ولكن باقي شي ذياب ما دخلوش ليه.\nصيفطت ليهم رابط الدخول فالخاص.\n\nملي يدخلو كاملين، مول الطابلة يكتب:\n.wolf checkwolves"
     );
-
     return false;
   }
 
   if (!game.wolfGroupAnnounced) {
     game.wolfGroupAnnounced = true;
-
-    const wolfList = wolves
-      .map(p => `${mention(p.jid)} : ${roleName(p.role)}`)
-      .join("\n");
+    const wolfList = wolves.map(p => `${mention(p.jid)} : ${roleName(p.role)}`).join("\n");
 
     await send(
       game.wolfGroupJid,
@@ -373,16 +338,11 @@ async function ensureWolfGroup(game) {
 
 async function removeDeadWolves(game, dead) {
   if (!game.wolfGroupJid) return;
-
   const deadWolves = dead.filter(p => isWolf(p)).map(p => p.jid);
   if (!deadWolves.length) return;
 
   try {
-    await sock.groupParticipantsUpdate(
-      game.wolfGroupJid,
-      deadWolves,
-      "remove"
-    );
+    await sock.groupParticipantsUpdate(game.wolfGroupJid, deadWolves, "remove");
   } catch (error) {
     console.log("Remove dead wolf error:", error.message);
   }
@@ -394,7 +354,6 @@ async function deleteWolfGroup(game) {
   try {
     const meta = await sock.groupMetadata(game.wolfGroupJid);
     const botNumber = sock.user.id.split(":")[0].split("@")[0];
-
     const participants = meta.participants
       .filter(p => !p.id.startsWith(botNumber))
       .map(p => p.id);
@@ -402,11 +361,7 @@ async function deleteWolfGroup(game) {
     await send(game.wolfGroupJid, "🏁 سالات اللعبة، غادي يتمحى هاد الگروب.");
 
     if (participants.length) {
-      await sock.groupParticipantsUpdate(
-        game.wolfGroupJid,
-        participants,
-        "remove"
-      );
+      await sock.groupParticipantsUpdate(game.wolfGroupJid, participants, "remove");
     }
 
     await sock.groupLeave(game.wolfGroupJid);
@@ -472,7 +427,6 @@ async function promoteWolves(game) {
   for (const role of ["wolf_killer", "wolf_silencer"]) {
     const roleAlive = game.players.some(p => p.role === role && p.alive);
     const roleExisted = game.players.some(p => p.role === role);
-
     if (roleAlive || !roleExisted) continue;
 
     const candidate =
@@ -509,14 +463,11 @@ async function processDeaths(game, initialDead, after) {
   }
 
   let changed = true;
-
   while (changed) {
     changed = false;
-
     for (const player of [...deadMap.values()]) {
       if (player.lover && !deadMap.has(player.lover)) {
         const lover = game.players.find(p => p.jid === player.lover);
-
         if (lover && lover.alive) {
           deadMap.set(lover.jid, lover);
           changed = true;
@@ -541,9 +492,7 @@ async function processDeaths(game, initialDead, after) {
   await sendImage(
     game.groupJid,
     "death.jpg",
-    dead
-      .map(p => `💀 مات ${mention(p.jid)}\nالدور ديالو: ${roleName(p.role)}`)
-      .join("\n\n"),
+    dead.map(p => `💀 مات ${mention(p.jid)}\nالدور ديالو: ${roleName(p.role)}`).join("\n\n"),
     dead.map(p => p.jid)
   );
 
@@ -574,7 +523,6 @@ async function processDeaths(game, initialDead, after) {
     clearTimeout(game.timer);
     game.timer = setTimeout(async () => {
       if (game.phase !== "hunter") return;
-
       clearPendingForPlayer(game, hunter.jid);
       await send(game.groupJid, "⏰ الصياد ما اختار حتى واحد.");
       await finishAfterDeaths(game, after);
@@ -674,9 +622,7 @@ async function startNight(game) {
     }
 
     if (player.role === "guard") {
-      const choices = playerChoices(game).filter(
-        choice => choice.id !== game.lastProtectedJid
-      );
+      const choices = playerChoices(game).filter(choice => choice.id !== game.lastProtectedJid);
 
       await sendChoice(
         player,
@@ -708,26 +654,12 @@ async function checkMainNightDone(game) {
   if (game.phase !== "night" || game.nightStage !== "main") return;
 
   const alive = alivePlayers(game);
+  const killerDone = !alive.some(p => p.role === "wolf_killer") || game.nightActions.kill;
+  const silencerDone = !alive.some(p => p.role === "wolf_silencer") || game.nightActions.silence;
+  const seerDone = !alive.some(p => p.role === "seer") || game.nightActions.check;
+  const guardDone = !alive.some(p => p.role === "guard") || game.nightActions.protect;
 
-  const killerDone =
-    !alive.some(p => p.role === "wolf_killer") || game.nightActions.kill;
-
-  const silencerDone =
-    !alive.some(p => p.role === "wolf_silencer") || game.nightActions.silence;
-
-  const seerDone =
-    !alive.some(p => p.role === "seer") || game.nightActions.check;
-
-  const guardDone =
-    !alive.some(p => p.role === "guard") || game.nightActions.protect;
-
-  if (
-    killerDone &&
-    silencerDone &&
-    seerDone &&
-    guardDone &&
-    game.nightActions.cupidDone
-  ) {
+  if (killerDone && silencerDone && seerDone && guardDone && game.nightActions.cupidDone) {
     clearTimeout(game.timer);
     await startWitchStage(game);
   }
@@ -805,7 +737,6 @@ async function resolveNight(game) {
   if (wolfAttackSucceeded) {
     if (killed.role === "elder" && killed.elderLives > 1) {
       killed.elderLives--;
-
       await send(
         game.groupJid,
         "👴 الذياب هجمو على الشيخ، ولكن باقي عندو روح وحدة ونجا!"
@@ -814,13 +745,10 @@ async function resolveNight(game) {
       dead.push(killed);
 
       if (killed.role === "knight") {
-        const wolfKiller = alivePlayers(game).find(
-          p => p.role === "wolf_killer"
-        );
+        const wolfKiller = alivePlayers(game).find(p => p.role === "wolf_killer");
 
         if (wolfKiller) {
           dead.push(wolfKiller);
-
           await send(
             game.groupJid,
             "⚔️ الذياب قتلو الفارس، ولكن الفارس ضرب الذيب القاتل معاه!"
@@ -899,9 +827,7 @@ async function startVoting(game) {
     game.groupJid,
     "vote.jpg",
     `🗳️ *بدا وقت التصويت!*\nبرك على سمية اللاعب اللي بغيتي تصوّت عليه.\nعندكم 90 ثانية.${
-      chunks.length > 1
-        ? "\nالتصويت مقسم على جوج Polls، صوّت غير فـ واحد فيهم."
-        : ""
+      chunks.length > 1 ? "\nالتصويت مقسم على جوج Polls، صوّت غير فـ واحد فيهم." : ""
     }`
   );
 
@@ -1207,11 +1133,7 @@ async function testBot(sender, groupJid) {
   let wolfGroupCreated = false;
 
   try {
-    const testGroup = await sock.groupCreate(
-      "🐺 اختبار گروب الذياب",
-      [sender]
-    );
-
+    const testGroup = await sock.groupCreate("🐺 اختبار گروب الذياب", [sender]);
     wolfGroupCreated = true;
     await setWolfGroupPhoto(testGroup.id);
 
@@ -1386,10 +1308,7 @@ async function handleGroupCommand(msg, text, sender, groupJid) {
     return startNight(game);
   }
 
-  if (
-    command === ".wolf" &&
-    (sub === "checkwolves" || sub === "retrywolves")
-  ) {
+  if (command === ".wolf" && (sub === "checkwolves" || sub === "retrywolves")) {
     if (!game || game.phase !== "waiting_wolves") {
       return send(groupJid, "❌ اللعبة ما كتسناش دخول الذياب دابا.");
     }
@@ -1508,9 +1427,7 @@ async function startBot() {
             const cleanedVoterJid = cleanJid(voterJidRaw);
 
             const voter = game.players.find(
-              p =>
-                p.jid === cleanedVoterJid ||
-                p.lidJid === cleanedVoterJid
+              p => p.jid === cleanedVoterJid || p.lidJid === cleanedVoterJid
             );
 
             if (!voter || !voter.alive) continue;
