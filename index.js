@@ -95,13 +95,17 @@ async function speakNow(game, text) {
 
       await tts.setMetadata(
         "ar-MA-MounaNeural",
-        OUTPUT_FORMAT.WEBM_24KHZ_16BIT_MONO_OPUS
+        OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3
       );
 
       const { audioStream } = await tts.toStream(part);
 
+      audioStream.on("error", error => {
+        console.error("TTS stream error:", error);
+      });
+
       const resource = createAudioResource(audioStream, {
-        inputType: StreamType.WebmOpus
+        inputType: StreamType.Arbitrary
       });
 
       game.audioPlayer.play(resource);
@@ -151,6 +155,10 @@ async function joinVoice(game, voiceChannel) {
       selfDeaf: true
     });
 
+    game.audioPlayer.on("error", error => {
+      console.error("Audio player error:", error);
+    });
+
     game.voiceConnection.subscribe(game.audioPlayer);
 
     await entersState(
@@ -180,7 +188,7 @@ async function setPlayersMute(game, muted) {
     const member = await guild.members.fetch(player.id).catch(() => null);
     if (!member?.voice?.channel) return;
 
-    const shouldMute = muted || !player.alive;
+    const shouldMute = muted || !player.alive || player.silenced;
     await member.voice.setMute(shouldMute).catch(() => {});
   }));
 }
