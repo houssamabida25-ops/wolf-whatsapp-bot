@@ -70,6 +70,7 @@ function splitSpeech(text) {
   const clean = cleanSpeech(text);
   const parts = [];
   let current = "";
+
   for (const word of clean.split(" ")) {
     if ((current + " " + word).length > 170) {
       parts.push(current);
@@ -78,6 +79,7 @@ function splitSpeech(text) {
       current = current ? `${current} ${word}` : word;
     }
   }
+
   if (current) parts.push(current);
   return parts;
 }
@@ -119,10 +121,26 @@ function speak(game, text) {
   return game.speechQueue;
 }
 
+function explainRules(game) {
+  return speak(game,
+    "مرحبا بكم في لعبة الذئب. " +
+    "الهدف ديال سكان القرية هو يعرفو شكون الذئاب ويخرجوهم بالتصويت. " +
+    "والهدف ديال الذئاب هو يقضيو على سكان القرية بلا ما يتكشفو. " +
+    "في الليل، المايك غادي يتسد على جميع اللاعبين، والذئاب غادي يختارو ضحية. " +
+    "العرافة غادي تكشف دور لاعب، والحارس غادي يحمي لاعب، والساحرة تقدر تنقذ أو تقتل. " +
+    "في النهار، المايك غادي يتحل للاعبين اللي باقين حيين، وغادي تناقشو وتصوتو على اللي شاكين فيه. " +
+    "سكان القرية كيربحو إلا خرجو جميع الذئاب، والذئاب كتربح إلا سيطرت على القرية. " +
+    "ممنوع تصيفطو سكرين شوت ديال الأدوار، وممنوع اللاعبين الميتين يعطيو معلومات. " +
+    "بالتوفيق للجميع."
+  );
+}
+
 async function joinVoice(game, voiceChannel) {
   if (!voiceChannel) return false;
+
   try {
     if (game.voiceConnection) game.voiceConnection.destroy();
+
     game.audioPlayer = createAudioPlayer();
     game.voiceConnection = joinVoiceChannel({
       channelId: voiceChannel.id,
@@ -130,12 +148,15 @@ async function joinVoice(game, voiceChannel) {
       adapterCreator: voiceChannel.guild.voiceAdapterCreator,
       selfDeaf: true
     });
+
     game.voiceConnection.subscribe(game.audioPlayer);
+
     await entersState(
       game.voiceConnection,
       VoiceConnectionStatus.Ready,
       15000
     ).catch(() => {});
+
     return true;
   } catch (error) {
     console.error("Join voice error:", error);
@@ -179,7 +200,9 @@ function menuRow(targets, allowSkip = false) {
     label: p.name.slice(0, 100),
     value: p.id
   }));
+
   if (allowSkip) options.push({ label: "❌ تخطي", value: "skip" });
+
   return new ActionRowBuilder().addComponents(
     new StringSelectMenuBuilder()
       .setCustomId(`menu_${Date.now()}_${Math.random()}`)
@@ -191,10 +214,12 @@ function menuRow(targets, allowSkip = false) {
 async function askDM(userId, title, targets, allowSkip = false, time = 60000) {
   const user = await client.users.fetch(userId).catch(() => null);
   if (!user || !targets.length) return null;
+
   const msg = await user.send({
     content: title,
     components: [menuRow(targets, allowSkip)]
   }).catch(() => null);
+
   if (!msg) return null;
 
   try {
@@ -202,11 +227,14 @@ async function askDM(userId, title, targets, allowSkip = false, time = 60000) {
       filter: x => x.user.id === userId,
       time
     });
+
     const value = i.values[0];
+
     await i.update({
       content: value === "skip" ? "✅ تم التخطي." : "✅ تم تسجيل اختيارك.",
       components: []
     }).catch(() => {});
+
     return value === "skip" ? null : value;
   } catch {
     await msg.edit({ content: "⏰ سالا الوقت.", components: [] }).catch(() => {});
@@ -217,10 +245,12 @@ async function askDM(userId, title, targets, allowSkip = false, time = 60000) {
 async function collectVotes(game, channel, title, voters, targets, time = 60000) {
   const votes = new Map();
   const voterIds = new Set(voters.map(p => p.id));
+
   const msg = await send(channel, {
     content: title,
     components: [menuRow(targets, true)]
   });
+
   if (!msg) return votes;
 
   return new Promise(resolve => {
@@ -252,6 +282,7 @@ async function collectVotes(game, channel, title, voters, targets, time = 60000)
         content: "⏰ سالا وقت الاختيار.",
         components: []
       }).catch(() => {});
+
       resolve(votes);
     });
   });
@@ -259,10 +290,16 @@ async function collectVotes(game, channel, title, voters, targets, time = 60000)
 
 function makeRoles(count) {
   let roles;
-  if (count <= 6) roles = ["WOLF", "SEER", "GUARD", "WITCH"];
-  else if (count <= 8) roles = ["WOLF", "SILENCER", "SEER", "GUARD", "WITCH", "HUNTER"];
-  else if (count <= 11) roles = ["WOLF", "SILENCER", "DRUNK", "SEER", "GUARD", "WITCH", "HUNTER", "CUPID", "MAYOR"];
-  else roles = ["WOLF", "WOLF", "SILENCER", "DRUNK", "SEER", "GUARD", "WITCH", "HUNTER", "CUPID", "MAYOR", "ELDER", "KNIGHT"];
+
+  if (count <= 6) {
+    roles = ["WOLF", "SEER", "GUARD", "WITCH"];
+  } else if (count <= 8) {
+    roles = ["WOLF", "SILENCER", "SEER", "GUARD", "WITCH", "HUNTER"];
+  } else if (count <= 11) {
+    roles = ["WOLF", "SILENCER", "DRUNK", "SEER", "GUARD", "WITCH", "HUNTER", "CUPID", "MAYOR"];
+  } else {
+    roles = ["WOLF", "WOLF", "SILENCER", "DRUNK", "SEER", "GUARD", "WITCH", "HUNTER", "CUPID", "MAYOR", "ELDER", "KNIGHT"];
+  }
 
   while (roles.length < count) roles.push("VILLAGER");
   return shuffle(roles.slice(0, count));
@@ -271,12 +308,18 @@ function makeRoles(count) {
 function checkWin(game) {
   const a = alive(game);
   const w = wolves(game).length;
-  if (a.length === 2 && game.lovers.length === 2 &&
-      a.every(p => game.lovers.includes(p.id))) {
+
+  if (
+    a.length === 2 &&
+    game.lovers.length === 2 &&
+    a.every(p => game.lovers.includes(p.id))
+  ) {
     return "💘 **فاز العاشقان!**";
   }
+
   if (w === 0) return "🎉 **فاز القرويون!** تم القضاء على جميع الذئاب.";
   if (w >= a.length - w) return "🐺 **فازت الذئاب!** سيطرت على القرية.";
+
   return null;
 }
 
@@ -289,6 +332,7 @@ async function cleanupWolfChannel(game) {
 
 async function finishGame(game, text) {
   game.phase = "ended";
+
   const list = game.players.map(p =>
     `${p.alive ? "✅" : "💀"} **${p.name}** — ${ROLES[p.role][1]} ${ROLES[p.role][0]}`
   ).join("\n");
@@ -308,42 +352,56 @@ async function processDeaths(game, deaths) {
   while (queue.length) {
     const death = queue.shift();
     const player = findPlayer(game, death.id);
+
     if (!player?.alive) continue;
 
     player.alive = false;
 
     if (WOLF_ROLES.includes(player.role) && game.wolfChannel) {
       await game.wolfChannel.permissionOverwrites
-        .delete(player.id).catch(() => {});
+        .delete(player.id)
+        .catch(() => {});
     }
 
-    await send(game.channel,
+    await send(
+      game.channel,
       `💀 **${player.name}** مات! ${death.reason}\n` +
       `دوره كان: ${ROLES[player.role][1]} **${ROLES[player.role][0]}**`
     );
-    await speak(game,
-      `مات ${player.name}. وكان دوره ${ROLES[player.role][0]}.`
-    );
+
+    await speak(game, `مات ${player.name}. وكان دوره ${ROLES[player.role][0]}.`);
 
     if (game.lovers.includes(player.id)) {
       const lover = findPlayer(
         game,
         game.lovers.find(id => id !== player.id)
       );
+
       if (lover?.alive) {
-        queue.push({ id: lover.id, reason: "مات حزناً على حبيبه 💔" });
+        queue.push({
+          id: lover.id,
+          reason: "مات حزناً على حبيبه 💔"
+        });
       }
     }
 
     if (player.role === "KNIGHT" && death.byWolves) {
       const wolf = wolves(game)[0];
-      if (wolf) queue.push({ id: wolf.id, reason: "قتله الفارس ⚔️" });
+
+      if (wolf) {
+        queue.push({
+          id: wolf.id,
+          reason: "قتله الفارس ⚔️"
+        });
+      }
     }
 
     if (player.role === "HUNTER" && alive(game).length) {
-      await send(game.channel,
+      await send(
+        game.channel,
         `🏹 **${player.name}** الصياد يختار من سيأخذ معه...`
       );
+
       await speak(game, "الصياد يختار الآن من سيأخذ معه.");
 
       const targetId = await askDM(
@@ -352,8 +410,12 @@ async function processDeaths(game, deaths) {
         alive(game),
         true
       );
+
       if (targetId) {
-        queue.push({ id: targetId, reason: "أخذه الصياد معه 🏹" });
+        queue.push({
+          id: targetId,
+          reason: "أخذه الصياد معه 🏹"
+        });
       }
     }
   }
@@ -382,6 +444,7 @@ async function nightPhase(game) {
     );
 
     const count = {};
+
     for (const id of votes.values()) {
       if (id !== "skip") count[id] = (count[id] || 0) + 1;
     }
@@ -392,6 +455,7 @@ async function nightPhase(game) {
 
   if (game.day === 1) {
     const cupid = alive(game).find(p => p.role === "CUPID");
+
     if (cupid) {
       await speak(game, "كيوبيد يفيق. عطيني جوج عاشقين.");
 
@@ -400,6 +464,7 @@ async function nightPhase(game) {
         "💘 اختر العاشق الأول من اللائحة:",
         alive(game)
       );
+
       const second = first
         ? await askDM(
             cupid.id,
@@ -410,6 +475,7 @@ async function nightPhase(game) {
 
       if (first && second) {
         game.lovers = [first, second];
+
         await dm(first, `💘 حبيبك هو **${nameOf(game, second)}**.`);
         await dm(second, `💘 حبيبك هو **${nameOf(game, first)}**.`);
       }
@@ -429,6 +495,7 @@ async function nightPhase(game) {
   await speak(game, "الذئاب عطاوني واحد غادي يموت.");
 
   const silencer = alive(game).find(p => p.role === "SILENCER");
+
   if (silencer) {
     await speak(game, "دابا الذئاب عطيوني واحد نسكتوه غدا.");
 
@@ -438,10 +505,12 @@ async function nightPhase(game) {
     );
 
     if (silencedId) findPlayer(game, silencedId).silenced = true;
+
     await speak(game, "الذئاب عطاوني واحد غادي يتسكت.");
   }
 
   const drunkWolf = alive(game).find(p => p.role === "DRUNK");
+
   if (drunkWolf) {
     await speak(game, "دابا الذئاب عطيوني واحد نعطلو ليه القدرة ديالو.");
 
@@ -451,12 +520,14 @@ async function nightPhase(game) {
     );
 
     if (drunkId) findPlayer(game, drunkId).drunk = true;
+
     await speak(game, "الذئاب عطاوني واحد غادي تتعطل القدرة ديالو.");
   }
 
   await speak(game, "الذئاب تنعس.");
 
   const seer = alive(game).find(p => p.role === "SEER");
+
   if (seer) {
     await speak(game, "العرافة تفيق. عطيني واحد نكشف ليك الدور ديالو.");
 
@@ -470,7 +541,9 @@ async function nightPhase(game) {
 
       if (id) {
         const target = findPlayer(game, id);
-        await dm(seer.id,
+
+        await dm(
+          seer.id,
           `🔮 دور **${target.name}** هو ${ROLES[target.role][1]} **${ROLES[target.role][0]}**`
         );
       }
@@ -495,6 +568,7 @@ async function nightPhase(game) {
         alive(game).filter(p => p.id !== game.lastProtected),
         true
       );
+
       game.lastProtected = protectedId;
     } else {
       await dm(guard.id, "🍺 القدرة ديالك معطلة هاد الليلة.");
@@ -553,6 +627,7 @@ async function nightPhase(game) {
 
   if (victimId && victimId !== protectedId) {
     const victim = findPlayer(game, victimId);
+
     if (victim.role === "ELDER" && !victim.elderUsed) {
       victim.elderUsed = true;
       await dm(victim.id, "👴 نجوت من هجوم الذئاب!");
@@ -584,6 +659,7 @@ async function nightPhase(game) {
 
   const winner = checkWin(game);
   if (winner) return finishGame(game, winner);
+
   return dayPhase(game);
 }
 
@@ -598,14 +674,17 @@ async function dayPhase(game) {
     await speak(game, `${silenced.name} مسكت اليوم ولا يستطيع الكلام.`);
   }
 
-  await send(game.channel,
+  await send(
+    game.channel,
     "🗣️ **النقاش: دقيقة واحدة.**\n" +
     alive(game).map(p => `• **${p.name}**`).join("\n")
   );
+
   await speak(game, "وقت النقاش. عندكم دقيقة واحدة.");
 
   await sleep(50000);
   if (!games.has(game.channel.id)) return;
+
   await speak(game, "بقات عشرة ثواني.");
   await sleep(10000);
   if (!games.has(game.channel.id)) return;
@@ -613,6 +692,7 @@ async function dayPhase(game) {
   await speak(game, "سالي النقاش. بدأ التصويت.");
 
   const voters = alive(game);
+
   const votes = await collectVotes(
     game,
     game.channel,
@@ -622,8 +702,10 @@ async function dayPhase(game) {
   );
 
   const count = {};
+
   for (const [voterId, targetId] of votes) {
     if (targetId === "skip" || voterId === targetId) continue;
+
     const voter = findPlayer(game, voterId);
     count[targetId] =
       (count[targetId] || 0) + (voter.role === "MAYOR" ? 2 : 1);
@@ -636,10 +718,14 @@ async function dayPhase(game) {
     await speak(game, "تعادل في التصويت. لن يعدم أحد اليوم.");
   } else {
     const [targetId, total] = sorted[0];
-    await send(game.channel,
+
+    await send(
+      game.channel,
       `🗳️ القرية اختارت **${nameOf(game, targetId)}** بـ **${total}** صوت.`
     );
+
     await speak(game, `القرية اختارت ${nameOf(game, targetId)}.`);
+
     await processDeaths(game, [{
       id: targetId,
       reason: "أعدمته القرية ⚖️"
@@ -648,6 +734,7 @@ async function dayPhase(game) {
 
   const winner = checkWin(game);
   if (winner) return finishGame(game, winner);
+
   return nightPhase(game);
 }
 
@@ -682,7 +769,8 @@ async function createWolfChannel(game) {
     ]
   });
 
-  await send(game.wolfChannel,
+  await send(
+    game.wolfChannel,
     `🐺 **الذئاب هم:** ${wolves(game).map(p => `**${p.name}**`).join("، ")}\n` +
     "هنا تهضرو وتختاروا من اللوائح."
   );
@@ -690,6 +778,7 @@ async function createWolfChannel(game) {
 
 async function startGame(game) {
   if (game.phase !== "lobby") return;
+
   if (game.players.length < 5) {
     return send(game.channel, "❌ خاص على الأقل **5 لاعبين**.");
   }
@@ -708,7 +797,8 @@ async function startGame(game) {
   });
 
   const host = await game.channel.guild.members
-    .fetch(game.hostId).catch(() => null);
+    .fetch(game.hostId)
+    .catch(() => null);
 
   if (host?.voice?.channel) {
     await joinVoice(game, host.voice.channel);
@@ -719,7 +809,9 @@ async function startGame(game) {
   } catch {
     game.phase = "lobby";
     leaveVoice(game);
-    return send(game.channel,
+
+    return send(
+      game.channel,
       "❌ خاص البوت تكون عندو صلاحية **Manage Channels**."
     );
   }
@@ -729,6 +821,7 @@ async function startGame(game) {
   for (const player of game.players) {
     const [roleName, emoji, image, desc] = ROLES[player.role];
     const filePath = path.join(__dirname, "assets", image);
+
     const file = fs.existsSync(filePath)
       ? new AttachmentBuilder(filePath, { name: image })
       : null;
@@ -753,18 +846,22 @@ async function startGame(game) {
       game.phase = "lobby";
       leaveVoice(game);
       await cleanupWolfChannel(game);
-      return send(game.channel,
+
+      return send(
+        game.channel,
         `❌ ما قدرتش نصيفط الدور لـ **${player.name}**. خاصو يفتح الرسائل الخاصة.`
       );
     }
   }
 
-  await send(game.channel,
+  await send(
+    game.channel,
     `🎮 **بدأت لعبة الذئب!**\nاللاعبون: **${game.players.length}**`
   );
-  await speak(game, "بدأت لعبة الذئب. بالتوفيق للجميع.");
 
+  await speak(game, "بدأت لعبة الذئب. بالتوفيق للجميع.");
   await sleep(2000);
+
   return nightPhase(game);
 }
 
@@ -775,11 +872,13 @@ function lobbyButtons() {
       .setLabel("دخول اللعبة")
       .setEmoji("🐺")
       .setStyle(ButtonStyle.Success),
+
     new ButtonBuilder()
       .setCustomId("wolf_start")
       .setLabel("بدء اللعبة")
       .setEmoji("▶️")
       .setStyle(ButtonStyle.Primary),
+
     new ButtonBuilder()
       .setCustomId("wolf_voice")
       .setLabel("دخول الفويس")
@@ -801,7 +900,12 @@ client.on("messageCreate", async message => {
   }
 
   if (!message.content.startsWith(PREFIX)) return;
-  const command = message.content.slice(1).trim().split(/\s+/)[0].toLowerCase();
+
+  const command = message.content
+    .slice(1)
+    .trim()
+    .split(/\s+/)[0]
+    .toLowerCase();
 
   if (["help", "مساعدة"].includes(command)) {
     return message.reply(
@@ -871,6 +975,10 @@ client.on("messageCreate", async message => {
       )
       .setFooter({ text: "بالتوفيق للجميع! 🐺" });
 
+    if (game?.voiceConnection) {
+      explainRules(game);
+    }
+
     return message.reply({ embeds: [embed] });
   }
 
@@ -919,8 +1027,13 @@ client.on("messageCreate", async message => {
     if (!message.member?.voice?.channel) {
       return message.reply("❌ دخل أولاً لشي Voice Channel.");
     }
+
     const ok = await joinVoice(game, message.member.voice.channel);
-    if (ok) speak(game, `مرحبا بكم. أنا ${BOT_NAME}. أنا معكم في الفويس.`);
+
+    if (ok) {
+      speak(game, `مرحبا بكم. أنا ${BOT_NAME}. أنا معكم في الفويس.`);
+    }
+
     return message.reply(ok
       ? "🔊 دخلت للفويس."
       : "❌ ما قدرتش ندخل للفويس. تأكد من صلاحيات Connect و Speak."
@@ -933,13 +1046,20 @@ client.on("messageCreate", async message => {
   }
 
   if (["join", "دخول"].includes(command)) {
-    if (game.phase !== "lobby") return message.reply("❌ اللعبة بدأت.");
+    if (game.phase !== "lobby") {
+      return message.reply("❌ اللعبة بدأت.");
+    }
+
     if (findPlayer(game, message.author.id)) {
       return message.reply("⚠️ أنت داخل بالفعل.");
     }
+
     const name = message.member?.displayName || message.author.username;
     game.players.push({ id: message.author.id, name });
-    return message.reply(`✅ **${name}** دخل اللعبة. العدد: **${game.players.length}**`);
+
+    return message.reply(
+      `✅ **${name}** دخل اللعبة. العدد: **${game.players.length}**`
+    );
   }
 
   if (["players", "لاعبين"].includes(command)) {
@@ -955,6 +1075,7 @@ client.on("messageCreate", async message => {
     if (message.author.id !== game.hostId) {
       return message.reply("❌ غير المنظم يقدر يبدا.");
     }
+
     return startGame(game);
   }
 
@@ -962,10 +1083,12 @@ client.on("messageCreate", async message => {
     if (message.author.id !== game.hostId) {
       return message.reply("❌ غير المنظم يقدر ينهي.");
     }
+
     await unmuteAllPlayers(game);
     leaveVoice(game);
     await cleanupWolfChannel(game);
     games.delete(message.channel.id);
+
     return message.reply("🛑 تم إنهاء اللعبة.");
   }
 });
@@ -974,6 +1097,7 @@ client.on("interactionCreate", async interaction => {
   if (!interaction.isButton()) return;
 
   const game = games.get(interaction.channelId);
+
   if (!game) {
     return interaction.reply({
       content: "❌ ما كاينة حتى لعبة.",
@@ -983,14 +1107,22 @@ client.on("interactionCreate", async interaction => {
 
   if (interaction.customId === "wolf_join") {
     if (game.phase !== "lobby") {
-      return interaction.reply({ content: "❌ اللعبة بدأت.", ephemeral: true });
+      return interaction.reply({
+        content: "❌ اللعبة بدأت.",
+        ephemeral: true
+      });
     }
+
     if (findPlayer(game, interaction.user.id)) {
-      return interaction.reply({ content: "⚠️ أنت داخل بالفعل.", ephemeral: true });
+      return interaction.reply({
+        content: "⚠️ أنت داخل بالفعل.",
+        ephemeral: true
+      });
     }
 
     const name = interaction.member?.displayName || interaction.user.username;
     game.players.push({ id: interaction.user.id, name });
+
     return interaction.reply(
       `✅ **${name}** دخل اللعبة. العدد: **${game.players.length}**`
     );
@@ -998,6 +1130,7 @@ client.on("interactionCreate", async interaction => {
 
   if (interaction.customId === "wolf_voice") {
     const voiceChannel = interaction.member?.voice?.channel;
+
     if (!voiceChannel) {
       return interaction.reply({
         content: "❌ دخل أولاً لشي Voice Channel.",
@@ -1005,13 +1138,17 @@ client.on("interactionCreate", async interaction => {
       });
     }
 
-    const ok = await joinVoice(game, voiceChannel);
-    if (ok) speak(game, `مرحبا بكم. أنا ${BOT_NAME}. أنا معكم في الفويس.`);
+    await interaction.deferReply({ ephemeral: true });
 
-    return interaction.reply({
-      content: ok ? "🔊 دخلت للفويس." : "❌ ما قدرتش ندخل للفويس.",
-      ephemeral: true
-    });
+    const ok = await joinVoice(game, voiceChannel);
+
+    if (ok) {
+      speak(game, `مرحبا بكم. أنا ${BOT_NAME}. أنا معكم في الفويس.`);
+    }
+
+    return interaction.editReply(
+      ok ? "🔊 دخلت للفويس." : "❌ ما قدرتش ندخل للفويس."
+    );
   }
 
   if (interaction.customId === "wolf_start") {
@@ -1021,6 +1158,7 @@ client.on("interactionCreate", async interaction => {
         ephemeral: true
       });
     }
+
     await interaction.reply("▶️ جاري بدء اللعبة...");
     return startGame(game);
   }
