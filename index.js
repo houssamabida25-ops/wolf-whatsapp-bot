@@ -150,6 +150,30 @@ function leaveVoice(game) {
   game.voiceConnection = null;
 }
 
+async function setPlayersMute(game, muted) {
+  const guild = game.channel.guild;
+
+  await Promise.all(game.players.map(async player => {
+    const member = await guild.members.fetch(player.id).catch(() => null);
+    if (!member?.voice?.channel) return;
+
+    const shouldMute = muted || !player.alive;
+    await member.voice.setMute(shouldMute).catch(() => {});
+  }));
+}
+
+async function unmuteAllPlayers(game) {
+  const guild = game.channel.guild;
+
+  await Promise.all(game.players.map(async player => {
+    const member = await guild.members.fetch(player.id).catch(() => null);
+
+    if (member?.voice?.channel) {
+      await member.voice.setMute(false).catch(() => {});
+    }
+  }));
+}
+
 function menuRow(targets, allowSkip = false) {
   const options = targets.slice(0, 24).map(p => ({
     label: p.name.slice(0, 100),
@@ -272,6 +296,7 @@ async function finishGame(game, text) {
   await send(game.channel, `${text}\n\n📜 **الأدوار:**\n${list}`);
   await speak(game, text);
   await sleep(2000);
+  await unmuteAllPlayers(game);
   leaveVoice(game);
   await cleanupWolfChannel(game);
   games.delete(game.channel.id);
@@ -337,6 +362,8 @@ async function processDeaths(game, deaths) {
 async function nightPhase(game) {
   game.phase = "night";
   game.day++;
+  await setPlayersMute(game, true);
+
   game.players.forEach(p => {
     p.silenced = false;
     p.drunk = false;
@@ -562,6 +589,8 @@ async function nightPhase(game) {
 
 async function dayPhase(game) {
   game.phase = "day";
+  await setPlayersMute(game, false);
+
   const silenced = alive(game).find(p => p.silenced);
 
   if (silenced) {
@@ -776,10 +805,73 @@ client.on("messageCreate", async message => {
 
   if (["help", "مساعدة"].includes(command)) {
     return message.reply(
-      "🐺 `.wolf` إنشاء لعبة\n`.join` دخول\n`.start` بدء\n" +
-      "`.voice` دخول البوت للفويس\n`.leavevoice` خروج البوت\n" +
-      "`.players` اللاعبون\n`.end` إنهاء"
+      "🐺 `.wolf` إنشاء لعبة\n" +
+      "`.join` دخول\n" +
+      "`.start` بدء\n" +
+      "`.voice` دخول البوت للفويس\n" +
+      "`.leavevoice` خروج البوت\n" +
+      "`.players` اللاعبون\n" +
+      "`.charh` شرح قوانين اللعبة\n" +
+      "`.end` إنهاء"
     );
+  }
+
+  if (["charh", "شرح", "قوانين"].includes(command)) {
+    const embed = new EmbedBuilder()
+      .setTitle("🐺 شرح لعبة الذئب")
+      .setDescription(
+        "مرحباً بيكم في لعبة الذئب!\n" +
+        "الهدف ديال سكان القرية هو يعرفو شكون الذئاب ويخرجوهم، " +
+        "والذئاب خاصهم يقضيو على سكان القرية بلا ما يتكشفو."
+      )
+      .setColor(0x8b0000)
+      .addFields(
+        {
+          name: "🎮 كيفاش كنبداو؟",
+          value:
+            "1. المنظم كيكتب `.wolf` باش يصاوب اللعبة.\n" +
+            "2. اللاعبين كيدخلو بـ `.join` أو بالزر.\n" +
+            "3. خاص يكونو على الأقل **5 لاعبين**.\n" +
+            "4. المنظم كيبدا اللعبة بـ `.start`.\n" +
+            "5. كل لاعب غادي توصلو رسالة خاصة فيها الدور ديالو."
+        },
+        {
+          name: "🌙 مرحلة الليل",
+          value:
+            "الذئاب كيختارو لاعب باش يقتلوه.\n" +
+            "العرافة كتكشف دور لاعب واحد.\n" +
+            "الحارس كيحمي لاعب من هجوم الذئاب.\n" +
+            "الساحرة تقدر تنقذ لاعب أو تقتل لاعب بجرعاتها.\n" +
+            "باقي الأدوار كيستعملو القدرات ديالهم حسب الدور."
+        },
+        {
+          name: "☀️ مرحلة النهار",
+          value:
+            "البوت كيعلن شكون مات في الليل.\n" +
+            "اللاعبين كيتناقشو وكيحاولو يعرفو شكون الذئب.\n" +
+            "من بعد كيصوتو، واللاعب اللي خدا أكبر عدد ديال الأصوات كيخرج من اللعبة.\n" +
+            "إلا كان تعادل، ما كيخرج حتى واحد."
+        },
+        {
+          name: "🏆 شكون كيربح؟",
+          value:
+            "🏡 **سكان القرية** كيربحو إلا خرجو جميع الذئاب.\n" +
+            "🐺 **الذئاب** كتربح إلا ولّى عددها قد عدد سكان القرية أو كثر.\n" +
+            "💘 **العاشقان** كيربحو إلا بقاو غير هما بجوج في اللعبة."
+        },
+        {
+          name: "⚠️ قوانين مهمة",
+          value:
+            "• ممنوع تصيفط سكرين شوت ديال الدور ديالك.\n" +
+            "• ممنوع اللاعبين الميتين يعطيو معلومات.\n" +
+            "• ممنوع الاتفاق أو الهضرة على اللعبة خارج القنوات المخصصة.\n" +
+            "• اللاعب المسكّت ما يقدرش يهضر في النهار.\n" +
+            "• خاص كل لاعب يحترم وقت النقاش والتصويت."
+        }
+      )
+      .setFooter({ text: "بالتوفيق للجميع! 🐺" });
+
+    return message.reply({ embeds: [embed] });
   }
 
   if (["wolf", "ذئب", "لعبة"].includes(command)) {
@@ -870,6 +962,7 @@ client.on("messageCreate", async message => {
     if (message.author.id !== game.hostId) {
       return message.reply("❌ غير المنظم يقدر ينهي.");
     }
+    await unmuteAllPlayers(game);
     leaveVoice(game);
     await cleanupWolfChannel(game);
     games.delete(message.channel.id);
