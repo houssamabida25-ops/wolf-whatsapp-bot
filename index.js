@@ -2,6 +2,8 @@ global.crypto = require("crypto").webcrypto;
 
 const fs = require("fs");
 const path = require("path");
+const { Readable } = require("stream");
+
 const {
   Client, GatewayIntentBits, Partials, EmbedBuilder, AttachmentBuilder,
   ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder,
@@ -87,10 +89,15 @@ function splitSpeech(text) {
 }
 
 async function speakNow(game, text) {
-  if (!game.voiceConnection || !game.audioPlayer) return;
+  if (!game.voiceConnection || !game.audioPlayer) {
+    console.log("No voice connection or audio player");
+    return;
+  }
 
   for (const part of splitSpeech(text)) {
     try {
+      console.log("Generating TTS:", part);
+
       const tts = new MsEdgeTTS();
 
       await tts.setMetadata(
@@ -99,21 +106,47 @@ async function speakNow(game, text) {
       );
 
       const { audioStream } = await tts.toStream(part);
+      const chunks = [];
 
-      audioStream.on("error", error => {
-        console.error("TTS stream error:", error);
-      });
+      for await (const chunk of audioStream) {
+        chunks.push(chunk);
+      }
 
-      const resource = createAudioResource(audioStream, {
-        inputType: StreamType.Arbitrary
-      });
+      const audioBuffer = Buffer.concat(chunks);
+      console.log("TTS audio bytes:", audioBuffer.length);
+
+      if (!audioBuffer.length) {
+        console.error("TTS returned empty audio");
+        continue;
+      }
+
+      const resource = createAudioResource(
+        Readable.from(audioBuffer),
+        {
+          inputType: StreamType.Arbitrary,
+          inlineVolume: true
+        }
+      );
+
+      resource.volume?.setVolume(1);
 
       game.audioPlayer.play(resource);
 
-      await Promise.race([
-        entersState(game.audioPlayer, AudioPlayerStatus.Idle, 30000),
-        sleep(30000)
-      ]).catch(() => {});
+      await entersState(
+        game.audioPlayer,
+        AudioPlayerStatus.Playing,
+        10000
+      );
+
+      console.log("Audio started");
+
+      await entersState(
+        game.audioPlayer,
+        AudioPlayerStatus.Idle,
+        30000
+      );
+
+      console.log("Audio finished");
     } catch (error) {
       console.error("Voice error:", error);
     }
@@ -123,7 +156,8 @@ async function speakNow(game, text) {
 function speak(game, text) {
   game.speechQueue = (game.speechQueue || Promise.resolve())
     .then(() => speakNow(game, text))
-    .catch(() => {});
+    .catch(error => console.error("Speech queue error:", error));
+
   return game.speechQueue;
 }
 
@@ -148,15 +182,21 @@ async function joinVoice(game, voiceChannel) {
     if (game.voiceConnection) game.voiceConnection.destroy();
 
     game.audioPlayer = createAudioPlayer();
+
     game.voiceConnection = joinVoiceChannel({
       channelId: voiceChannel.id,
       guildId: voiceChannel.guild.id,
       adapterCreator: voiceChannel.guild.voiceAdapterCreator,
-      selfDeaf: true
+      selfDeaf: true,
+      selfMute: false
     });
 
     game.audioPlayer.on("error", error => {
       console.error("Audio player error:", error);
+    });
+
+    game.voiceConnection.on("error", error => {
+      console.error("Voice connection error:", error);
     });
 
     game.voiceConnection.subscribe(game.audioPlayer);
@@ -165,8 +205,9 @@ async function joinVoice(game, voiceChannel) {
       game.voiceConnection,
       VoiceConnectionStatus.Ready,
       15000
-    ).catch(() => {});
+    );
 
+    console.log("Voice connection ready");
     return true;
   } catch (error) {
     console.error("Join voice error:", error);
