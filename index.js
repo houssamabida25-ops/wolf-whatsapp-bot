@@ -162,14 +162,20 @@ function speak(game, text) {
 
 function explainRules(game) {
   return speak(game,
-    "مرحبا بكم في لعبة الذئب. " +
-    "الهدف ديال سكان القرية هو يعرفو شكون الذئاب ويخرجوهم بالتصويت. " +
-    "والهدف ديال الذئاب هو يقضيو على سكان القرية بلا ما يتكشفو. " +
-    "في الليل، المايك غادي يتسد على جميع اللاعبين، والذئاب غادي يختارو ضحية. " +
-    "العرافة غادي تكشف دور لاعب، والحارس غادي يحمي لاعب، والساحرة تقدر تنقذ أو تقتل. " +
-    "في النهار، المايك غادي يتحل للاعبين اللي باقين حيين، وغادي تناقشو وتصوتو على اللي شاكين فيه. " +
-    "سكان القرية كيربحو إلا خرجو جميع الذئاب، والذئاب كتربح إلا سيطرت على القرية. " +
-    "ممنوع تصيفطو سكرين شوت ديال الأدوار، وممنوع اللاعبين الميتين يعطيو معلومات. " +
+    "مرحباً بكم في لعبة الذئب. " +
+    "هدف سكان القرية هو معرفة الذئاب وإخراجهم بالتصويت. " +
+    "وهدف الذئاب هو القضاء على سكان القرية دون أن يتم اكتشافهم. " +
+    "في الليل، سيتم إغلاق الميكروفون على جميع اللاعبين. " +
+    "ستختار الذئاب ضحية واحدة. " +
+    "العرافة ستكشف دور لاعب واحد. " +
+    "الحارس سيحمي لاعباً واحداً. " +
+    "والساحرة تستطيع الإنقاذ أو القتل. " +
+    "في النهار، سيتم فتح الميكروفون للاعبين الأحياء. " +
+    "ستتناقشون، ثم تصوتون على الشخص الذي تشكون فيه. " +
+    "سكان القرية يفوزون إذا أخرجوا جميع الذئاب. " +
+    "والذئاب تفوز إذا سيطرت على القرية. " +
+    "ممنوع إرسال صورة للدور. " +
+    "وممنوع على اللاعبين الموتى إعطاء المعلومات. " +
     "بالتوفيق للجميع."
   );
 }
@@ -482,7 +488,7 @@ async function nightPhase(game) {
   });
 
   await send(game.channel, `🌙 **الليلة ${game.day}**\nالقرية نائمة...`);
-  await speak(game, `طاح الليل. الليلة رقم ${game.day}. كلشي ينعس.`);
+  await speak(game, `حل الليل. الليلة رقم ${game.day}. الجميع ينام.`);
 
   async function wolfChoice(title, targets) {
     const votes = await collectVotes(
@@ -507,7 +513,7 @@ async function nightPhase(game) {
     const cupid = alive(game).find(p => p.role === "CUPID");
 
     if (cupid) {
-      await speak(game, "كيوبيد يفيق. عطيني جوج عاشقين.");
+      await speak(game, "كيوبيد يستيقظ. اختر عاشقين.");
 
       const first = await askDM(
         cupid.id,
@@ -530,11 +536,11 @@ async function nightPhase(game) {
         await dm(second, `💘 حبيبك هو **${nameOf(game, first)}**.`);
       }
 
-      await speak(game, "كيوبيد عطاني العاشقين. دابا ينعس.");
+      await speak(game, "كيوبيد اختار العاشقين. الآن ينام.");
     }
   }
 
-  await speak(game, "الذئاب تفيق. اتفقوا بيناتكم وعطيوني واحد نقتلوه.");
+  await speak(game, "الذئاب تستيقظ. اتفقوا فيما بينكم واختاروا ضحية واحدة.");
   await send(game.wolfChannel, "🐺 **اتفقوا هنا واختاروا الضحية من اللائحة.**");
 
   let victimId = await wolfChoice(
@@ -542,12 +548,12 @@ async function nightPhase(game) {
     alive(game).filter(p => !WOLF_ROLES.includes(p.role))
   );
 
-  await speak(game, "الذئاب عطاوني واحد غادي يموت.");
+  await speak(game, "الذئاب اختارت ضحية.");
 
   const silencer = alive(game).find(p => p.role === "SILENCER");
 
   if (silencer) {
-    await speak(game, "دابا الذئاب عطيوني واحد نسكتوه غدا.");
+    await speak(game, "الذئاب تختار الآن شخصاً لإسكاته غداً.");
 
     const silencedId = await wolfChoice(
       "🤐 **اختاروا واحد نسكتوه غدا:**",
@@ -556,13 +562,13 @@ async function nightPhase(game) {
 
     if (silencedId) findPlayer(game, silencedId).silenced = true;
 
-    await speak(game, "الذئاب عطاوني واحد غادي يتسكت.");
+    await speak(game, "تم اختيار الشخص الذي سيتم إسكاته.");
   }
 
   const drunkWolf = alive(game).find(p => p.role === "DRUNK");
 
   if (drunkWolf) {
-    await speak(game, "دابا الذئاب عطيوني واحد نعطلو ليه القدرة ديالو.");
+    await speak(game, "الذئاب تختار الآن شخصاً لتعطيل قدرته.");
 
     const drunkId = await wolfChoice(
       "🍺 **اختاروا واحد نعطلو ليه القدرة:**",
@@ -571,15 +577,15 @@ async function nightPhase(game) {
 
     if (drunkId) findPlayer(game, drunkId).drunk = true;
 
-    await speak(game, "الذئاب عطاوني واحد غادي تتعطل القدرة ديالو.");
+    await speak(game, "تم اختيار الشخص الذي ستتعطل قدرته.");
   }
 
-  await speak(game, "الذئاب تنعس.");
+  await speak(game, "الذئاب تنام.");
 
   const seer = alive(game).find(p => p.role === "SEER");
 
   if (seer) {
-    await speak(game, "العرافة تفيق. عطيني واحد نكشف ليك الدور ديالو.");
+    await speak(game, "العرافة تستيقظ. اختاري شخصاً لكشف دوره.");
 
     if (!seer.drunk) {
       const id = await askDM(
@@ -602,14 +608,14 @@ async function nightPhase(game) {
       await sleep(5000);
     }
 
-    await speak(game, "العرافة عطاتني الاختيار ديالها. دابا تنعس.");
+    await speak(game, "العرافة اختارت. الآن تنام.");
   }
 
   const guard = alive(game).find(p => p.role === "GUARD");
   let protectedId = null;
 
   if (guard) {
-    await speak(game, "الحارس يفيق. عطيني واحد نعتقوه من الذئاب.");
+    await speak(game, "الحارس يستيقظ. اختر شخصاً لحمايته من الذئاب.");
 
     if (!guard.drunk) {
       protectedId = await askDM(
@@ -625,18 +631,18 @@ async function nightPhase(game) {
       await sleep(5000);
     }
 
-    await speak(game, "الحارس عطاني واحد غادي يعتقو. دابا ينعس.");
+    await speak(game, "الحارس اختار. الآن ينام.");
   }
 
   const witch = alive(game).find(p => p.role === "WITCH");
   let witchKillId = null;
 
   if (witch) {
-    await speak(game, "الساحرة تفيق.");
+    await speak(game, "الساحرة تستيقظ.");
 
     if (!witch.drunk) {
       if (victimId && !game.witchSaveUsed) {
-        await speak(game, "الساحرة، واش بغيتي تعتقي اللي هاجموه الذئاب؟");
+        await speak(game, "الساحرة، هل تريدين إنقاذ ضحية الذئاب؟");
 
         const save = await askDM(
           witch.id,
@@ -654,7 +660,7 @@ async function nightPhase(game) {
       }
 
       if (!game.witchKillUsed) {
-        await speak(game, "الساحرة، واش بغيتي تقتلي شي واحد بجرعة الموت؟");
+        await speak(game, "الساحرة، هل تريدين قتل شخص بجرعة الموت؟");
 
         witchKillId = await askDM(
           witch.id,
@@ -670,7 +676,7 @@ async function nightPhase(game) {
       await sleep(5000);
     }
 
-    await speak(game, "الساحرة سالات. دابا تنعس.");
+    await speak(game, "الساحرة انتهت. الآن تنام.");
   }
 
   const deaths = [];
@@ -698,11 +704,11 @@ async function nightPhase(game) {
   }
 
   await send(game.channel, "☀️ **طلع النهار!**");
-  await speak(game, "طلع النهار. كلشي يفيق.");
+  await speak(game, "طلع النهار. الجميع يستيقظ.");
 
   if (!deaths.length) {
     await send(game.channel, "🎉 لم يمت أحد هذه الليلة!");
-    await speak(game, "حتى واحد ما مات هاد الليلة.");
+    await speak(game, "لم يمت أحد هذه الليلة.");
   } else {
     await processDeaths(game, deaths);
   }
@@ -721,7 +727,7 @@ async function dayPhase(game) {
 
   if (silenced) {
     await send(game.channel, `🤐 **${silenced.name}** مسكّت اليوم.`);
-    await speak(game, `${silenced.name} مسكت اليوم ولا يستطيع الكلام.`);
+    await speak(game, `${silenced.name} تم إسكاته اليوم ولا يستطيع الكلام.`);
   }
 
   await send(
@@ -730,16 +736,16 @@ async function dayPhase(game) {
     alive(game).map(p => `• **${p.name}**`).join("\n")
   );
 
-  await speak(game, "وقت النقاش. عندكم دقيقة واحدة.");
+  await speak(game, "وقت النقاش. لديكم دقيقة واحدة.");
 
   await sleep(50000);
   if (!games.has(game.channel.id)) return;
 
-  await speak(game, "بقات عشرة ثواني.");
+  await speak(game, "تبقت عشر ثوان.");
   await sleep(10000);
   if (!games.has(game.channel.id)) return;
 
-  await speak(game, "سالي النقاش. بدأ التصويت.");
+  await speak(game, "انتهى النقاش. بدأ التصويت.");
 
   const voters = alive(game);
 
@@ -765,7 +771,7 @@ async function dayPhase(game) {
 
   if (!sorted.length || sorted[1]?.[1] === sorted[0][1]) {
     await send(game.channel, "⚖️ تعادل! لن يُعدم أحد.");
-    await speak(game, "تعادل في التصويت. لن يعدم أحد اليوم.");
+    await speak(game, "تعادل في التصويت. لن يتم إعدام أحد اليوم.");
   } else {
     const [targetId, total] = sorted[0];
 
