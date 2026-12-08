@@ -93,13 +93,13 @@ async function speakNow(game, text) {
 
       await tts.setMetadata(
         "ar-MA-MounaNeural",
-        OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3
+        OUTPUT_FORMAT.WEBM_24KHZ_16BIT_MONO_OPUS
       );
 
-      const { audioStream } = tts.toStream(part);
+      const { audioStream } = await tts.toStream(part);
 
       const resource = createAudioResource(audioStream, {
-        inputType: StreamType.Arbitrary
+        inputType: StreamType.WebmOpus
       });
 
       game.audioPlayer.play(resource);
@@ -109,7 +109,7 @@ async function speakNow(game, text) {
         sleep(30000)
       ]).catch(() => {});
     } catch (error) {
-      console.error("Voice error:", error.message);
+      console.error("Voice error:", error);
     }
   }
 }
