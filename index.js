@@ -1,3 +1,5 @@
+global.crypto = require("crypto").webcrypto;
+
 const fs = require("fs");
 const path = require("path");
 const {
