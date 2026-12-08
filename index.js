@@ -30,7 +30,7 @@ const client = new Client({
 });
 
 const PREFIX = ".";
-const BOT_NAME = "بنت بطاطا سخفانة";
+const BOT_NAME = "بنت بطاطا";
 const games = new Map();
 const WOLF_ROLES = ["WOLF", "SILENCER", "DRUNK"];
 
@@ -171,7 +171,7 @@ function explainRules(game) {
     "الحارس سيحمي لاعباً واحداً. " +
     "والساحرة تستطيع الإنقاذ أو القتل. " +
     "في النهار، سيتم فتح الميكروفون للاعبين الأحياء. " +
-    "ستتناقشون، ثم تصوتون على الشخص الذي تشكون فيه. " +
+    "ستتناقشون بوقت غير محدود، ثم يبدأ المنظم التصويت. " +
     "سكان القرية يفوزون إذا أخرجوا جميع الذئاب. " +
     "والذئاب تفوز إذا سيطرت على القرية. " +
     "ممنوع إرسال صورة للدور. " +
@@ -732,17 +732,17 @@ async function dayPhase(game) {
 
   await send(
     game.channel,
-    "🗣️ **النقاش: دقيقة واحدة.**\n" +
+    "🗣️ **النقاش بدأ، والوقت غير محدود.**\n" +
+    "المنظم يكتب `.taswit` باش يبدا التصويت.\n" +
     alive(game).map(p => `• **${p.name}**`).join("\n")
   );
 
-  await speak(game, "وقت النقاش. لديكم دقيقة واحدة.");
+  await speak(game, "وقت النقاش. الوقت غير محدود. المنظم يكتب أمر التصويت عندما تنتهون.");
 
-  await sleep(50000);
-  if (!games.has(game.channel.id)) return;
+  await new Promise(resolve => {
+    game.endDiscussion = resolve;
+  });
 
-  await speak(game, "تبقت عشر ثوان.");
-  await sleep(10000);
   if (!games.has(game.channel.id)) return;
 
   await speak(game, "انتهى النقاش. بدأ التصويت.");
@@ -968,6 +968,7 @@ client.on("messageCreate", async message => {
       "🐺 `.wolf` إنشاء لعبة\n" +
       "`.join` دخول\n" +
       "`.start` بدء\n" +
+      "`.taswit` بدء التصويت بعد النقاش\n" +
       "`.voice` دخول البوت للفويس\n" +
       "`.leavevoice` خروج البوت\n" +
       "`.players` اللاعبون\n" +
@@ -1008,8 +1009,9 @@ client.on("messageCreate", async message => {
           name: "☀️ مرحلة النهار",
           value:
             "البوت كيعلن شكون مات في الليل.\n" +
-            "اللاعبين كيتناقشو وكيحاولو يعرفو شكون الذئب.\n" +
-            "من بعد كيصوتو، واللاعب اللي خدا أكبر عدد ديال الأصوات كيخرج من اللعبة.\n" +
+            "اللاعبين كيتناقشو بوقت غير محدود.\n" +
+            "المنظم كيكتب `.taswit` باش يبدا التصويت.\n" +
+            "اللاعب اللي خدا أكبر عدد ديال الأصوات كيخرج من اللعبة.\n" +
             "إلا كان تعادل، ما كيخرج حتى واحد."
         },
         {
@@ -1026,7 +1028,7 @@ client.on("messageCreate", async message => {
             "• ممنوع اللاعبين الميتين يعطيو معلومات.\n" +
             "• ممنوع الاتفاق أو الهضرة على اللعبة خارج القنوات المخصصة.\n" +
             "• اللاعب المسكّت ما يقدرش يهضر في النهار.\n" +
-            "• خاص كل لاعب يحترم وقت النقاش والتصويت."
+            "• خاص كل لاعب يحترم وقت التصويت."
         }
       )
       .setFooter({ text: "بالتوفيق للجميع! 🐺" });
@@ -1072,14 +1074,22 @@ client.on("messageCreate", async message => {
       lovers: [],
       lastProtected: null,
       witchSaveUsed: false,
-      witchKillUsed: false
+      witchKillUsed: false,
+      endDiscussion: null
     };
 
     games.set(message.channel.id, newGame);
 
     if (message.member?.voice?.channel) {
       await joinVoice(newGame, message.member.voice.channel);
-      speak(newGame, `مرحبا بكم. أنا ${BOT_NAME}. مرحبا بكم في لعبة الذئب.`);
+      speak(newGame,
+        "السَّلَامُ عَلَيْكُمْ، يَا أَهْلَ الْقَرْيَةِ. " +
+        "أَنَا بِنْتُ بَطَاطَا. " +
+        "يُمْكِنْ أَنَا سَخْفَانَة، وَلَكِنْ عَيْنِي مَا كَتْنْعَسْشْ. " +
+        "أَنَا اللِّي غَادِي نَعْرَفْ أَسْرَارْكُمْ كَامْلَة. " +
+        "شْكُونْ الذِّئْبْ، وَشْكُونْ الْقَرَوِي، وَشْكُونْ غَادِي يْمُوتْ فِي اللِّيلْ. " +
+        "اِسْتَعِدُّوا. اللُّعْبَةُ غَادِي تَبْدَا."
+      );
     }
 
     return message.reply({
@@ -1088,6 +1098,26 @@ client.on("messageCreate", async message => {
         "دخل للفويس وبرك على **دخول الفويس** باش البوت يطلع معاكم.",
       components: [lobbyButtons()]
     });
+  }
+
+  if (["taswit", "تصويت", "vote"].includes(command)) {
+    if (!game || game.phase !== "day") {
+      return message.reply("❌ ما كاينش نقاش دابا.");
+    }
+
+    if (message.author.id !== game.hostId) {
+      return message.reply("❌ غير المنظم يقدر يبدا التصويت.");
+    }
+
+    if (!game.endDiscussion) {
+      return message.reply("❌ التصويت بدا بالفعل.");
+    }
+
+    const endDiscussion = game.endDiscussion;
+    game.endDiscussion = null;
+    endDiscussion();
+
+    return message.reply("🗳️ بدا التصويت.");
   }
 
   if (!game) return;
@@ -1151,6 +1181,12 @@ client.on("messageCreate", async message => {
   if (["end", "إنهاء"].includes(command)) {
     if (message.author.id !== game.hostId) {
       return message.reply("❌ غير المنظم يقدر ينهي.");
+    }
+
+    if (game.endDiscussion) {
+      const endDiscussion = game.endDiscussion;
+      game.endDiscussion = null;
+      endDiscussion();
     }
 
     await unmuteAllPlayers(game);
