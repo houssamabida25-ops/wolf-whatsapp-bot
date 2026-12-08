@@ -129,7 +129,6 @@ async function speakNow(game, text) {
       );
 
       resource.volume?.setVolume(1);
-
       game.audioPlayer.play(resource);
 
       await entersState(
@@ -1026,8 +1025,21 @@ client.on("messageCreate", async message => {
       )
       .setFooter({ text: "بالتوفيق للجميع! 🐺" });
 
-    if (game?.voiceConnection) {
-      explainRules(game);
+    const voiceGame =
+      game ||
+      [...games.values()].find(
+        g => g.channel.guild.id === message.guild.id
+      );
+
+    if (voiceGame && message.member?.voice?.channel) {
+      if (!voiceGame.voiceConnection) {
+        await joinVoice(
+          voiceGame,
+          message.member.voice.channel
+        );
+      }
+
+      explainRules(voiceGame);
     }
 
     return message.reply({ embeds: [embed] });
