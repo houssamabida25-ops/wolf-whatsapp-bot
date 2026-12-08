@@ -1,12 +1,16 @@
 {
-  "name": "wolf-whatsapp-bot",
+  "name": "wolf-discord-bot",
   "version": "1.0.0",
+  "description": "Werewolf Discord Bot",
   "main": "index.js",
+  "type": "commonjs",
   "scripts": {
     "start": "node index.js"
   },
   "dependencies": {
-    "@whiskeysockets/baileys": "latest",
-    "pino": "latest"
+    "discord.js": "^14.16.3"
+  },
+  "engines": {
+    "node": ">=18"
   }
 }
