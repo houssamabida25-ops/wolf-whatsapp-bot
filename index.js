@@ -35,18 +35,18 @@ const games = new Map();
 const WOLF_ROLES = ["WOLF", "SILENCER", "DRUNK"];
 
 const ROLES = {
-  WOLF: ["الذئب القاتل", "🐺", "wolf.png", "أنت ذئب! اختر ضحية مع باقي الذئاب."],
-  SILENCER: ["الذئب المسكّت", "🤐", "silencer.png", "أنت ذئب! كل ليلة اختر لاعباً لإسكاته."],
-  DRUNK: ["الذئب السكران", "🍺", "drunk.png", "أنت ذئب! كل ليلة اختر لاعباً لتعطيل قدرته."],
-  SEER: ["العرافة", "🔮", "seer.png", "كل ليلة اكشف دور لاعب."],
-  GUARD: ["الحارس", "🛡️", "guard.png", "كل ليلة احمِ لاعباً."],
-  WITCH: ["الساحرة", "🧙‍♀️", "witch.png", "عندك جرعة إنقاذ وجرعة قتل."],
-  HUNTER: ["الصياد", "🏹", "hunter.png", "عند موتك اختر من يأخذك معه."],
-  CUPID: ["كيوبيد", "💘", "cupid.png", "اختر عاشقين في أول ليلة."],
-  MAYOR: ["العمدة", "👑", "mayor.png", "صوتك يساوي صوتين."],
-  ELDER: ["الشيخ", "👴", "elder.png", "تنجو من أول هجوم للذئاب."],
-  KNIGHT: ["الفارس", "⚔️", "knight.png", "إذا قتلك الذئاب يموت ذئب معك."],
-  VILLAGER: ["القروي", "🧑‍🌾", "villager.png", "اكتشف الذئاب وصوّت ضدهم."]
+  WOLF: ["الذئب القاتل", "🐺", "wolf.jpg", "أنت ذئب! اختر ضحية مع باقي الذئاب."],
+  SILENCER: ["الذئب المسكّت", "🤐", "silencer.jpg", "أنت ذئب! كل ليلة اختر لاعباً لإسكاته."],
+  DRUNK: ["الذئب السكران", "🍺", "drunk.jpg", "أنت ذئب! كل ليلة اختر لاعباً لتعطيل قدرته."],
+  SEER: ["العرافة", "🔮", "seer.jpg", "كل ليلة اكشف دور لاعب."],
+  GUARD: ["الحارس", "🛡️", "guard.jpg", "كل ليلة احمِ لاعباً."],
+  WITCH: ["الساحرة", "🧙‍♀️", "witch.jpg", "عندك جرعة إنقاذ وجرعة قتل."],
+  HUNTER: ["الصياد", "🏹", "hunter.jpg", "عند موتك اختر من يأخذك معه."],
+  CUPID: ["كيوبيد", "💘", "cupid.jpg", "اختر عاشقين في أول ليلة."],
+  MAYOR: ["العمدة", "👑", "mayor.jpg", "صوتك يساوي صوتين."],
+  ELDER: ["الشيخ", "👴", "elder.jpg", "تنجو من أول هجوم للذئاب."],
+  KNIGHT: ["الفارس", "⚔️", "knight.jpg", "إذا قتلك الذئاب يموت ذئب معك."],
+  VILLAGER: ["القروي", "🧑‍🌾", "villager.jpg", "اكتشف الذئاب وصوّت ضدهم."]
 };
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -76,7 +76,7 @@ function splitSpeech(text) {
   let current = "";
 
   for (const word of clean.split(" ")) {
-    if ((current + " " + word).length > 170) {
+    if ((current + " " + word).length > 300) {
       parts.push(current);
       current = word;
     } else {
@@ -88,67 +88,69 @@ function splitSpeech(text) {
   return parts;
 }
 
+async function makeAudio(text) {
+  const tts = new MsEdgeTTS();
+
+  await tts.setMetadata(
+    "ar-MA-MounaNeural",
+    OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3
+  );
+
+  const { audioStream } = await tts.toStream(text);
+  const chunks = [];
+
+  for await (const chunk of audioStream) {
+    chunks.push(chunk);
+  }
+
+  return Buffer.concat(chunks);
+}
+
 async function speakNow(game, text) {
   if (!game.voiceConnection || !game.audioPlayer) {
     console.log("No voice connection or audio player");
     return;
   }
 
-  for (const part of splitSpeech(text)) {
-    try {
-      console.log("Generating TTS:", part);
+  try {
+    const buffers = await Promise.all(splitSpeech(text).map(makeAudio));
+    const audioBuffer = Buffer.concat(buffers);
 
-      const tts = new MsEdgeTTS();
+    console.log("TTS audio bytes:", audioBuffer.length);
 
-      await tts.setMetadata(
-        "ar-MA-MounaNeural",
-        OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3
-      );
-
-      const { audioStream } = await tts.toStream(part);
-      const chunks = [];
-
-      for await (const chunk of audioStream) {
-        chunks.push(chunk);
-      }
-
-      const audioBuffer = Buffer.concat(chunks);
-      console.log("TTS audio bytes:", audioBuffer.length);
-
-      if (!audioBuffer.length) {
-        console.error("TTS returned empty audio");
-        continue;
-      }
-
-      const resource = createAudioResource(
-        Readable.from(audioBuffer),
-        {
-          inputType: StreamType.Arbitrary,
-          inlineVolume: true
-        }
-      );
-
-      resource.volume?.setVolume(1);
-      game.audioPlayer.play(resource);
-
-      await entersState(
-        game.audioPlayer,
-        AudioPlayerStatus.Playing,
-        10000
-      );
-
-      console.log("Audio started");
-
-      await entersState(
-        game.audioPlayer,
-        AudioPlayerStatus.Idle,
-        30000
-      );
-
-      console.log("Audio finished");
-    } catch (error) {
-      console.error("Voice error:", error);
+    if (!audioBuffer.length) {
+      console.error("TTS returned empty audio");
+      return;
     }
+
+    const resource = createAudioResource(
+      Readable.from(audioBuffer),
+      {
+        inputType: StreamType.Arbitrary,
+        inlineVolume: true
+      }
+    );
+
+    resource.volume?.setVolume(1);
+    game.audioPlayer.play(resource);
+
+    await entersState(
+      game.audioPlayer,
+      AudioPlayerStatus.Playing,
+      10000
+    );
+
+    console.log("Audio started");
+
+    await entersState(
+      game.audioPlayer,
+      AudioPlayerStatus.Idle,
+      120000
+    );
+
+    console.log("Audio finished");
+  } catch (error) {
+    console.error("Voice error:", error);
   }
 }
 
@@ -425,7 +427,11 @@ async function processDeaths(game, deaths) {
       `دوره كان: ${ROLES[player.role][1]} **${ROLES[player.role][0]}**`
     );
 
-    await speak(game, `مات ${player.name}. وكان دوره ${ROLES[player.role][0]}.`);
+    if (player.role === "VILLAGER") {
+      await speak(game, `مَاتْ ${player.name}. كَانْ كْرُومِيتْ حْطَبْ.`);
+    } else {
+      await speak(game, `مات ${player.name}. وكان دوره ${ROLES[player.role][0]}.`);
+    }
 
     if (game.lovers.includes(player.id)) {
       const lover = findPlayer(
