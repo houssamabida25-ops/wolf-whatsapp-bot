@@ -253,6 +253,16 @@ async function unmuteAllPlayers(game) {
   }));
 }
 
+async function setChatLocked(game, locked) {
+  await Promise.all(game.players.map(async player => {
+    const canTalk = !locked && player.alive && !player.silenced;
+
+    await game.channel.permissionOverwrites
+      .edit(player.id, { SendMessages: canTalk })
+      .catch(() => {});
+  }));
+}
+
 function menuRow(targets, allowSkip = false) {
   const options = targets.slice(0, 24).map(p => ({
     label: p.name.slice(0, 100),
@@ -346,6 +356,19 @@ async function collectVotes(game, channel, title, voters, targets, time = 60000)
   });
 }
 
+async function askWolf(game, player, title, targets) {
+  const votes = await collectVotes(
+    game,
+    game.wolfChannel,
+    title,
+    [player],
+    targets
+  );
+
+  const value = votes.get(player.id);
+  return !value || value === "skip" ? null : value;
+}
+
 function makeRoles(count) {
   let roles;
 
@@ -399,6 +422,7 @@ async function finishGame(game, text) {
   await speak(game, text);
   await sleep(2000);
   await unmuteAllPlayers(game);
+  await setChatLocked(game, false);
   leaveVoice(game);
   await cleanupWolfChannel(game);
   games.delete(game.channel.id);
@@ -487,33 +511,15 @@ async function nightPhase(game) {
   game.phase = "night";
   game.day++;
   await setPlayersMute(game, true);
+  await setChatLocked(game, true);
 
   game.players.forEach(p => {
     p.silenced = false;
     p.drunk = false;
   });
 
-  await send(game.channel, `🌙 **الليلة ${game.day}**\nالقرية نائمة...`);
+  await send(game.channel, `🌙 **الليلة ${game.day}**\nالقرية نائمة... الشات تسد.`);
   await speak(game, `حل الليل. الليلة رقم ${game.day}. الجميع ينام.`);
-
-  async function wolfChoice(title, targets) {
-    const votes = await collectVotes(
-      game,
-      game.wolfChannel,
-      title,
-      wolves(game),
-      targets
-    );
-
-    const count = {};
-
-    for (const id of votes.values()) {
-      if (id !== "skip") count[id] = (count[id] || 0) + 1;
-    }
-
-    return Object.entries(count)
-      .sort((a, b) => b[1] - a[1])[0]?.[0] || null;
-  }
 
   if (game.day === 1) {
     const cupid = alive(game).find(p => p.role === "CUPID");
@@ -546,27 +552,49 @@ async function nightPhase(game) {
     }
   }
 
-  await speak(game, "الذئاب تستيقظ. اتفقوا فيما بينكم واختاروا ضحية واحدة.");
-  await send(game.wolfChannel, "🐺 **اتفقوا هنا واختاروا الضحية من اللائحة.**");
+  await speak(game, "الذئاب تستيقظ. الذئب القاتل يختار ضحية واحدة.");
 
-  let victimId = await wolfChoice(
-    "🩸 **اختاروا واحد نقتلوه:**",
-    alive(game).filter(p => !WOLF_ROLES.includes(p.role))
-  );
+  const killerWolf = alive(game).find(p => p.role === "WOLF");
+  let victimId = null;
+
+  if (killerWolf) {
+    victimId = await askWolf(
+      game,
+      killerWolf,
+      `🩸 **${killerWolf.name}**، نتا الذئب القاتل. اختر من اللائحة واحد نقتلوه:`,
+      alive(game).filter(p => !WOLF_ROLES.includes(p.role))
+    );
+
+    await send(
+      game.wolfChannel,
+      victimId
+        ? `🩸 **الضحية اللي اختارها الذئب القاتل هي: ${nameOf(game, victimId)}**`
+        : "🩸 الذئب القاتل ما اختار حتى ضحية."
+    );
+  }
 
   await speak(game, "الذئاب اختارت ضحية.");
 
   const silencer = alive(game).find(p => p.role === "SILENCER");
 
   if (silencer) {
-    await speak(game, "الذئاب تختار الآن شخصاً لإسكاته غداً.");
+    await speak(game, "الذئب المسكت يختار الآن شخصاً لإسكاته غداً.");
 
-    const silencedId = await wolfChoice(
-      "🤐 **اختاروا واحد نسكتوه غدا:**",
+    const silencedId = await askWolf(
+      game,
+      silencer,
+      `🤐 **${silencer.name}**، نتا الذئب المسكّت. اختر من اللائحة واحد نسكتوه غدا:`,
       alive(game).filter(p => !WOLF_ROLES.includes(p.role))
     );
 
     if (silencedId) findPlayer(game, silencedId).silenced = true;
+
+    await send(
+      game.wolfChannel,
+      silencedId
+        ? `🤐 **اللي غادي يتسكّت غدا هو: ${nameOf(game, silencedId)}**`
+        : "🤐 الذئب المسكّت ما اختار حتى واحد."
+    );
 
     await speak(game, "تم اختيار الشخص الذي سيتم إسكاته.");
   }
@@ -574,14 +602,23 @@ async function nightPhase(game) {
   const drunkWolf = alive(game).find(p => p.role === "DRUNK");
 
   if (drunkWolf) {
-    await speak(game, "الذئاب تختار الآن شخصاً لتعطيل قدرته.");
+    await speak(game, "الذئب السكران يختار الآن شخصاً لتعطيل قدرته.");
 
-    const drunkId = await wolfChoice(
-      "🍺 **اختاروا واحد نعطلو ليه القدرة:**",
+    const drunkId = await askWolf(
+      game,
+      drunkWolf,
+      `🍺 **${drunkWolf.name}**، نتا الذئب السكران. اختر من اللائحة واحد نعطلو ليه القدرة:`,
       alive(game).filter(p => !WOLF_ROLES.includes(p.role))
     );
 
     if (drunkId) findPlayer(game, drunkId).drunk = true;
+
+    await send(
+      game.wolfChannel,
+      drunkId
+        ? `🍺 **اللي غادي تتعطل القدرة ديالو هو: ${nameOf(game, drunkId)}**`
+        : "🍺 الذئب السكران ما اختار حتى واحد."
+    );
 
     await speak(game, "تم اختيار الشخص الذي ستتعطل قدرته.");
   }
@@ -728,6 +765,7 @@ async function nightPhase(game) {
 async function dayPhase(game) {
   game.phase = "day";
   await setPlayersMute(game, false);
+  await setChatLocked(game, false);
 
   const silenced = alive(game).find(p => p.silenced);
 
@@ -834,7 +872,7 @@ async function createWolfChannel(game) {
   await send(
     game.wolfChannel,
     `🐺 **الذئاب هم:** ${wolves(game).map(p => `**${p.name}**`).join("، ")}\n` +
-    "هنا تهضرو وتختاروا من اللوائح."
+    "هنا تهضرو، وكل ذئب يختار غير القدرة ديالو من اللائحة."
   );
 }
 
@@ -1089,12 +1127,11 @@ client.on("messageCreate", async message => {
     if (message.member?.voice?.channel) {
       await joinVoice(newGame, message.member.voice.channel);
       speak(newGame,
-        "السَّلَامُ عَلَيْكُمْ، يَا أَهْلَ الْقَرْيَةِ. " +
-        "أَنَا بِنْتُ بَطَاطَا. " +
-        "يُمْكِنْ أَنَا سَخْفَانَة، وَلَكِنْ عَيْنِي مَا كَتْنْعَسْشْ. " +
-        "أَنَا اللِّي غَادِي نَعْرَفْ أَسْرَارْكُمْ كَامْلَة. " +
-        "شْكُونْ الذِّئْبْ، وَشْكُونْ الْقَرَوِي، وَشْكُونْ غَادِي يْمُوتْ فِي اللِّيلْ. " +
-        "اِسْتَعِدُّوا. اللُّعْبَةُ غَادِي تَبْدَا."
+        "السَّلَامُ عَلَيْكُمْ يَا أَهْلَ الْقَرْيَةِ. " +
+        "أَنَا بِنْتُ بَطَاطَا، حَارِسَةُ أَسْرَارِكُمْ. " +
+        "فِي اللَّيْلِ، الذِّئَابُ كَتْخْرُجْ تْصِيدْ، " +
+        "وَفِي النَّهَارِ، خَاصْكُمْ تَعْرْفُو شْكُونْ فِيكُمْ الذِّئْبْ قْبَلْ مَا يْفُوتْ الْفُوتْ. " +
+        "اِسْتَعِدُّوا، اللُّعْبَةُ غَادِي تَبْدَا."
       );
     }
 
@@ -1196,6 +1233,7 @@ client.on("messageCreate", async message => {
     }
 
     await unmuteAllPlayers(game);
+    await setChatLocked(game, false);
     leaveVoice(game);
     await cleanupWolfChannel(game);
     games.delete(message.channel.id);
